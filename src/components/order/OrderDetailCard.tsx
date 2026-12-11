@@ -1,6 +1,5 @@
 import type { OrderDetailResponse } from '../../api/site/orders';
-import { Copy } from 'lucide-react';
-import { useToast } from '../toast/useToast';
+import CopyAccountButton from './CopyAccountButton';
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING_DEPOSIT: '입금 대기',
@@ -98,7 +97,6 @@ export default function OrderDetailCard({
 }: {
   order: OrderDetailResponse;
 }) {
-  const toast = useToast();
   const inferredTotalAmount = order.items.reduce((sum, item) => {
     if (typeof item.lineAmount === 'number') return sum + item.lineAmount;
     if (
@@ -175,16 +173,6 @@ export default function OrderDetailCard({
     },
   ].filter((row) => row.value && row.value !== '-');
 
-  const handleCopyPaymentInfo = async () => {
-    if (!paymentAccountNumberToCopy) return;
-    try {
-      await navigator.clipboard.writeText(paymentAccountNumberToCopy);
-      toast.success('계좌번호를 복사했어요.');
-    } catch {
-      toast.error('복사에 실패했어요. 직접 입력해주세요.');
-    }
-  };
-
   return (
     <div className="space-y-4">
       {shouldShowPaymentSection && (
@@ -201,15 +189,7 @@ export default function OrderDetailCard({
               )}
             </div>
             {paymentAccountNumberToCopy && (
-              <button
-                type="button"
-                onClick={() => void handleCopyPaymentInfo()}
-                aria-label="계좌번호 복사"
-                title="계좌번호 복사"
-                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 sm:hidden"
-              >
-                <Copy size={12} aria-hidden="true" />
-              </button>
+              <CopyAccountButton accountNumber={paymentAccountNumberToCopy} className="inline-flex sm:hidden" />
             )}
           </div>
 
@@ -217,15 +197,7 @@ export default function OrderDetailCard({
             <div className="relative mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-center text-[0.82rem] font-extrabold leading-5 text-red-700 shadow-sm break-keep sm:px-16 sm:text-base sm:leading-relaxed">
               <p>{paymentInformationText}</p>
               {paymentAccountNumberToCopy && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPaymentInfo()}
-                  aria-label="계좌번호 복사"
-                  title="계좌번호 복사"
-                  className="absolute right-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 sm:inline-flex"
-                >
-                  <Copy size={15} aria-hidden="true" />
-                </button>
+                <CopyAccountButton accountNumber={paymentAccountNumberToCopy} className="absolute right-3 top-1/2 hidden -translate-y-1/2 sm:inline-flex" />
               )}
             </div>
           )}

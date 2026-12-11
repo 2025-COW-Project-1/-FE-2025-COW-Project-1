@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import Reveal from '../../../components/ui/Reveal';
+import Pagination from '../../../components/ui/Pagination';
 import AdminBuyerEmailEditor from '../../../components/order/AdminBuyerEmailEditor';
 import AdminTrackingEditor from '../../../components/order/AdminTrackingEditor';
 import { canAdvanceTogether, nextOrderStatus } from '../../../features/order/advanceStatus';
@@ -873,47 +874,7 @@ export default function AdminOrdersPage({ projectId, onOrdersChanged, onFilterCh
                       총 {orders.length}건 · {currentListPage}/{totalListPages} 페이지
                     </p>
 
-                    <div className="mt-3 flex justify-center">
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleListPageChange(currentListPage - 1)}
-                        disabled={currentListPage === 1}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        이전
-                      </button>
-
-                      {Array.from({ length: totalListPages }, (_, index) => {
-                        const page = index + 1;
-                        const active = page === currentListPage;
-                        return (
-                          <button
-                            key={page}
-                            type="button"
-                            onClick={() => handleListPageChange(page)}
-                            className={[
-                              'min-w-9 rounded-lg border px-3 py-1.5 text-xs font-semibold transition',
-                              active
-                                ? 'border-primary bg-primary text-white'
-                                : 'border-slate-200 text-slate-700 hover:bg-slate-50',
-                            ].join(' ')}
-                          >
-                            {page}
-                          </button>
-                        );
-                      })}
-
-                      <button
-                        type="button"
-                        onClick={() => handleListPageChange(currentListPage + 1)}
-                        disabled={currentListPage === totalListPages}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        다음
-                      </button>
-                      </div>
-                    </div>
+                    <Pagination page={currentListPage} totalPages={totalListPages} onPageChange={handleListPageChange} />
                   </div>
                 )}
               </>

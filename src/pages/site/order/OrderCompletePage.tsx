@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
-import { Copy } from 'lucide-react';
+import CopyAccountButton from '../../../components/order/CopyAccountButton';
 import type {
   OrderCompletePageContent,
   OrderCompletePaymentInfo,
@@ -157,14 +157,12 @@ function PaymentInfoCard({
   depositDeadlineText,
   showDepositDeadlineNotice,
   paymentAccountNumberToCopy,
-  onCopyPaymentAccountNumber,
 }: {
   content: OrderCompletePageContent;
   finalAmount?: number;
   depositDeadlineText: string;
   showDepositDeadlineNotice: boolean;
   paymentAccountNumberToCopy: string;
-  onCopyPaymentAccountNumber: () => void;
 }) {
   const paymentInfo = content.paymentInfo;
   const paymentInformationText = content.paymentInformation?.trim() ?? '';
@@ -198,15 +196,7 @@ function PaymentInfoCard({
           )}
         </div>
         {paymentAccountNumberToCopy && (
-          <button
-            type="button"
-            onClick={onCopyPaymentAccountNumber}
-            aria-label="계좌번호 복사"
-            title="계좌번호 복사"
-            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 sm:hidden"
-          >
-            <Copy size={12} aria-hidden="true" />
-          </button>
+          <CopyAccountButton accountNumber={paymentAccountNumberToCopy} className="inline-flex sm:hidden" />
         )}
       </div>
 
@@ -214,15 +204,7 @@ function PaymentInfoCard({
         <div className="relative mt-4 rounded-2xl border border-red-200 bg-linear-to-br from-red-50 to-rose-50 px-4 py-3 text-center text-[0.82rem] font-bold leading-5 text-red-700 shadow-sm wrap-break-word break-keep sm:px-16 sm:py-4 sm:text-base sm:leading-relaxed">
           <p>{paymentInformationText}</p>
           {paymentAccountNumberToCopy && (
-            <button
-              type="button"
-              onClick={onCopyPaymentAccountNumber}
-              aria-label="계좌번호 복사"
-              title="계좌번호 복사"
-              className="absolute right-3 top-1/2 hidden h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 transition hover:bg-slate-50 sm:inline-flex"
-            >
-              <Copy size={15} aria-hidden="true" />
-            </button>
+            <CopyAccountButton accountNumber={paymentAccountNumberToCopy} className="absolute right-3 top-1/2 hidden -translate-y-1/2 sm:inline-flex" />
           )}
         </div>
       )}
@@ -281,9 +263,9 @@ function PaymentInfoCard({
 }
 
 export default function OrderCompletePage() {
+  const toast = useToast();
   const location = useLocation();
   const [searchParams] = useSearchParams();
-  const toast = useToast();
   const state = useMemo(
     () => (location.state ?? {}) as OrderCompleteState,
     [location.state],
@@ -435,16 +417,6 @@ export default function OrderCompletePage() {
     ],
   ).filter((row) => row.value && row.value !== '-');
 
-  const copyPaymentAccountNumber = async () => {
-    if (!paymentAccountNumberToCopy) return;
-    try {
-      await navigator.clipboard.writeText(paymentAccountNumberToCopy);
-      toast.success('계좌번호를 복사했어요.');
-    } catch {
-      toast.error('복사에 실패했어요. 직접 입력해주세요.');
-    }
-  };
-
   return (
     <div className="mx-auto max-w-3xl px-4 py-8 pb-36 sm:py-12 sm:pb-12">
       <Reveal>
@@ -486,7 +458,6 @@ export default function OrderCompletePage() {
         depositDeadlineText={depositDeadlineText}
         showDepositDeadlineNotice={shouldHighlightDepositDeadline}
         paymentAccountNumberToCopy={paymentAccountNumberToCopy}
-        onCopyPaymentAccountNumber={() => void copyPaymentAccountNumber()}
       />
 
       <Reveal className="mt-6 rounded-[28px] border border-slate-200 bg-white p-5 shadow-sm sm:rounded-3xl sm:p-6">
