@@ -50,7 +50,7 @@ jobs:
 
       - name: Trigger Coolify deploy
         run: |
-          curl -fSs -X GET "${{ secrets.COOLIFY_FE_WEBHOOK_URL }}" \
+          curl -fSs -X POST "${{ secrets.COOLIFY_FE_WEBHOOK_URL }}" \
             -H "Authorization: Bearer ${{ secrets.COOLIFY_API_TOKEN }}"
 
       - name: Verify rollback (smoke check)

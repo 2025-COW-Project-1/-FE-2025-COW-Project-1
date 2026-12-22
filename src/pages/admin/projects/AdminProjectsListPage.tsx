@@ -9,6 +9,7 @@ import {
   type HTMLAttributes,
 } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { LoaderCircle, Pencil, Trash2 } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import {
   DndContext,
@@ -89,6 +90,26 @@ type RowViewProps = {
   showActions?: boolean;
   rowClassName?: string;
 };
+
+function ProjectActions({ project, onDelete, deleting }: Pick<RowViewProps, 'project' | 'onDelete' | 'deleting'>) {
+  return (
+    <>
+      <Link to={`/admin/projects/${project.id}/items`}
+        className="inline-flex h-11 items-center whitespace-nowrap rounded-lg border border-primary/30 px-3 text-xs font-bold text-primary hover:bg-primary/10 sm:h-9">
+        상품 관리
+      </Link>
+      <Link to={`/admin/projects/${project.id}/edit`} title="프로젝트 수정" aria-label={`${project.title} 수정`}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-100 sm:size-9">
+        <Pencil className="size-4" aria-hidden="true" />
+      </Link>
+      <button type="button" onClick={() => onDelete?.(project)} disabled={deleting}
+        title={deleting ? '삭제 중...' : '프로젝트 삭제'} aria-label={`${project.title} ${deleting ? '삭제 중' : '삭제'}`}
+        className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 disabled:cursor-not-allowed disabled:opacity-50 sm:size-9">
+        {deleting ? <LoaderCircle className="size-4 animate-spin" aria-hidden="true" /> : <Trash2 className="size-4" aria-hidden="true" />}
+      </button>
+    </>
+  );
+}
 
 function RowView({
   project,
@@ -181,27 +202,7 @@ function RowView({
       <td className="px-4 py-3 text-right">
         {showActions && (
           <div className="flex flex-nowrap justify-end gap-2">
-            <Link
-              to={`/admin/projects/${project.id}/items`}
-              className="whitespace-nowrap rounded-lg border border-primary/30 px-3 py-1.5 text-xs font-bold text-primary hover:bg-primary/10"
-            >
-              상품 관리
-            </Link>
-            <Link
-              to={`/admin/projects/${project.id}/edit`}
-              className="whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
-            >
-              수정
-            </Link>
-
-            <button
-              type="button"
-              onClick={() => void onDelete?.(project)}
-              disabled={deleting}
-              className="whitespace-nowrap rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-bold text-rose-600 hover:bg-rose-50"
-            >
-              {deleting ? '삭제 중...' : '삭제'}
-            </button>
+            <ProjectActions project={project} onDelete={onDelete} deleting={deleting} />
           </div>
         )}
       </td>
@@ -558,26 +559,7 @@ export default function AdminProjectsListPage() {
                           >
                             고정 해제
                           </button>
-                          <Link
-                            to={`/admin/projects/${project.id}/items`}
-                            className="rounded-lg border border-primary/30 px-3 py-1.5 text-xs font-semibold text-primary"
-                          >
-                            상품 관리
-                          </Link>
-                          <Link
-                            to={`/admin/projects/${project.id}/edit`}
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                          >
-                            수정
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(project)}
-                            disabled={deleting}
-                            className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-600"
-                          >
-                            {deleting ? '삭제 중...' : '삭제'}
-                          </button>
+                          <ProjectActions project={project} onDelete={(value) => void handleDelete(value)} deleting={deleting} />
                         </div>
                       </article>
                     );
@@ -627,26 +609,7 @@ export default function AdminProjectsListPage() {
                           >
                             고정하기
                           </button>
-                          <Link
-                            to={`/admin/projects/${project.id}/items`}
-                            className="rounded-lg border border-primary/30 px-3 py-1.5 text-xs font-semibold text-primary"
-                          >
-                            상품 관리
-                          </Link>
-                          <Link
-                            to={`/admin/projects/${project.id}/edit`}
-                            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                          >
-                            수정
-                          </Link>
-                          <button
-                            type="button"
-                            onClick={() => void handleDelete(project)}
-                            disabled={deleting}
-                            className="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-600"
-                          >
-                            {deleting ? '삭제 중...' : '삭제'}
-                          </button>
+                          <ProjectActions project={project} onDelete={(value) => void handleDelete(value)} deleting={deleting} />
                         </div>
                       </article>
                     );

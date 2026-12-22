@@ -268,7 +268,9 @@ export default function AdminApplicationsListPage() {
               className="print-hidden inline-flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Printer className="h-4 w-4" />
-              {printing ? '불러오는 중...' : '전체 PDF 출력'}
+              {printing
+                ? '출력 준비 중...'
+                : `${hasActiveFilter ? '검색 결과' : '전체'} ${filtered.length}명 출력`}
             </button>
           </div>
         </Reveal>

@@ -1,26 +1,7 @@
 import type { OrderDetailResponse } from '../../api/site/orders';
 import { Copy } from 'lucide-react';
 import { useToast } from '../toast/useToast';
-
-const STATUS_LABELS: Record<string, string> = {
-  PENDING_DEPOSIT: '입금 대기',
-  PAID: '입금 완료',
-  CANCELED: '주문 취소',
-  REFUND_REQUESTED: '환불 요청',
-  REFUNDED: '환불 완료',
-};
-
-const BUYER_TYPE_LABELS: Record<string, string> = {
-  STUDENT: '재학생',
-  STAFF: '교직원',
-  EXTERNAL: '외부인',
-  OUTSIDER: '외부인',
-};
-
-const CAMPUS_LABELS: Record<string, string> = {
-  SEOUL: '인문캠(서울)',
-  YONGIN: '자연캠(용인)',
-};
+import { ORDER_STATUS_LABELS } from '../../features/order/lookup';
 
 const FULFILLMENT_LABELS: Record<string, string> = {
   PICKUP: '현장 수령',
@@ -125,12 +106,48 @@ export default function OrderDetailCard({
     order.paymentInfo?.amountLabel ??
     formatMoney(order.paymentInfo?.amount) ??
     formatMoney(finalAmountToShow);
+  // 입금 계좌는 입금을 기다리는 주문에만 보여 준다.
+  const isPendingDeposit = order.status === 'PENDING_DEPOSIT';
   const shouldShowPaymentSection =
-    Boolean(paymentInformationText) ||
-    Boolean(order.paymentDescription?.trim()) ||
-    hasPaymentInfo(order.paymentInfo);
+    (isPendingDeposit || !order.status) &&
+    (Boolean(paymentInformationText) ||
+      Boolean(order.paymentDescription?.trim()) ||
+      hasPaymentInfo(order.paymentInfo));
   const shouldHighlightDepositDeadline =
-    order.status === 'PENDING_DEPOSIT' && Boolean(order.depositDeadline);
+    isPendingDeposit && Boolean(order.depositDeadline);
+  const isDelivery = order.fulfillment?.method === 'DELIVERY';
+  const address = order.fulfillment?.addressLine1
+    ? `${order.fulfillment.addressLine1} ${order.fulfillment.addressLine2 ?? ''}`.trim()
+    : '';
+  const fulfillmentRows = [
+    {
+      key: 'method',
+      label: '수령 방법',
+      value: order.fulfillment?.method
+        ? (FULFILLMENT_LABELS[order.fulfillment.method] ??
+          order.fulfillment.method)
+        : undefined,
+    },
+    {
+      key: 'receiverName',
+      label: '수령인',
+      value: order.fulfillment?.receiverName,
+    },
+    {
+      key: 'address',
+      label: '배송지',
+      value: isDelivery ? address : undefined,
+      wide: true,
+    },
+    {
+      key: 'tracking',
+      label: '운송장',
+      value: isDelivery
+        ? order.fulfillment?.trackingInformation?.trim() || '등록 전'
+        : undefined,
+      wide: true,
+    },
+  ].filter((row) => row.value);
   const basicRows = [
     {
       key: 'orderNo',
@@ -143,12 +160,12 @@ export default function OrderDetailCard({
       label: '주문상태',
       rawStatus: order.status,
       value: order.status
-        ? (STATUS_LABELS[order.status] ?? order.status)
+        ? (ORDER_STATUS_LABELS[order.status] ?? order.status)
         : undefined,
     },
     {
       key: 'totalAmount',
-      label: '총 상품금액',
+      label: '상품금액',
       value: formatMoney(totalAmountToShow),
     },
     {
@@ -158,7 +175,7 @@ export default function OrderDetailCard({
     },
     {
       key: 'finalAmount',
-      label: '최종 결제금액',
+      label: '결제금액',
       value: formatMoney(finalAmountToShow),
     },
     {
@@ -167,11 +184,24 @@ export default function OrderDetailCard({
       value: formatDateTime(order.createdAt),
     },
     {
-      key: 'depositDeadline',
-      label: '입금 마감',
-      value: shouldHighlightDepositDeadline
-        ? undefined
-        : formatDateTime(order.depositDeadline),
+      key: 'canceledAt',
+      label: '취소일',
+      value: formatDateTime(order.canceledAt),
+    },
+    {
+      key: 'cancelReason',
+      label: '취소 사유',
+      value: order.cancelReason?.trim(),
+    },
+    {
+      key: 'refundRequestedAt',
+      label: '환불 요청일',
+      value: formatDateTime(order.refundRequestedAt),
+    },
+    {
+      key: 'refundedAt',
+      label: '환불 완료일',
+      value: formatDateTime(order.refundedAt),
     },
   ].filter((row) => row.value && row.value !== '-');
 
@@ -269,7 +299,7 @@ export default function OrderDetailCard({
       )}
 
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
-        <h2 className="text-lg font-bold text-slate-900">주문 기본 정보</h2>
+        <h2 className="text-lg font-bold text-slate-900">주문 내용</h2>
         {shouldHighlightDepositDeadline && (
           <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4">
             <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
@@ -279,7 +309,7 @@ export default function OrderDetailCard({
               {formatDateTime(order.depositDeadline)}
             </p>
             <p className="mt-1 text-sm leading-relaxed text-amber-900/90">
-              마감 전까지 입금을 완료해야 주문이 확정됩니다.
+              마감 전까지 입금해야 주문이 확정돼요.
             </p>
           </div>
         )}
@@ -349,46 +379,29 @@ export default function OrderDetailCard({
         )}
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
-        <h3 className="text-sm font-bold text-slate-900">구매자/수령 정보</h3>
-        <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
-            구매자: {order.buyer?.name ?? '-'}
+      {fulfillmentRows.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+          <h3 className="text-sm font-bold text-slate-900">배송</h3>
+          <div className="mt-3 grid grid-cols-1 gap-2 text-sm text-slate-700 sm:grid-cols-2">
+            {fulfillmentRows.map((row) => (
+              <div
+                key={`fulfillment-${row.key}`}
+                className={[
+                  'rounded-xl bg-slate-50 px-4 py-3',
+                  row.wide ? 'sm:col-span-2' : '',
+                ].join(' ')}
+              >
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                  {row.label}
+                </p>
+                <p className="mt-1 text-base font-semibold text-slate-900 wrap-break-word">
+                  {row.value}
+                </p>
+              </div>
+            ))}
           </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
-            구매자 구분:{' '}
-            {order.buyer?.buyerType
-              ? (BUYER_TYPE_LABELS[order.buyer.buyerType] ??
-                order.buyer.buyerType)
-              : '-'}
-          </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
-            캠퍼스:{' '}
-            {order.buyer?.campus
-              ? (CAMPUS_LABELS[order.buyer.campus] ?? order.buyer.campus)
-              : '-'}
-          </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
-            연락처: {order.buyer?.phone ?? '-'}
-          </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
-            수령 방식:{' '}
-            {order.fulfillment?.method
-              ? (FULFILLMENT_LABELS[order.fulfillment.method] ??
-                order.fulfillment.method)
-              : '-'}
-          </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
-            수령자: {order.fulfillment?.receiverName ?? '-'}
-          </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2 sm:col-span-2">
-            배송지:{' '}
-            {order.fulfillment?.addressLine1
-              ? `${order.fulfillment.addressLine1} ${order.fulfillment.addressLine2 ?? ''}`.trim()
-              : '-'}
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
     </div>
   );
 }

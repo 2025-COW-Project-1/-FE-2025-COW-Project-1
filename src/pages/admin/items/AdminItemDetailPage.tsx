@@ -1326,6 +1326,15 @@ export default function AdminItemDetailPage() {
   );
   const isFormValid = hasName && hasPrice && (isJournalItem ? hasJournalFile : hasThumbnail);
   const isSaveEnabled = !saving && !isUploading && isFormValid && hasChanges;
+  const saveHint = loading ? '상품 정보를 불러오고 있어요.'
+    : saving ? '변경사항을 저장하고 있어요.'
+    : isUploading ? '파일 업로드가 끝나면 저장할 수 있어요.'
+    : !hasName ? '상품명을 입력해 주세요.'
+    : !hasPrice ? '판매 가격을 입력해 주세요.'
+    : isJournalItem && !hasJournalFile ? '저널 파일을 등록해 주세요.'
+    : !isJournalItem && !hasThumbnail ? '대표 이미지를 등록해 주세요.'
+    : !hasChanges ? '저장할 변경사항이 없어요.'
+    : '저장하지 않은 변경사항이 있어요.';
 
   const handleThumbnailClear = useCallback(async () => {
     if (!item || thumbnailDeleting) return;
@@ -1388,11 +1397,13 @@ export default function AdminItemDetailPage() {
               상품 정보를 편집할 수 있어요
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col items-end gap-2">
+            <p id="item-save-hint" role="status" className="max-w-xs text-right text-xs text-slate-500">{saveHint}</p>
             <button
               type="button"
               onClick={handleSave}
               disabled={!isSaveEnabled}
+              aria-describedby="item-save-hint"
               className={[
                 'rounded-xl bg-primary px-5 py-2.5 text-sm font-bold text-white shadow-lg transition',
                 !isSaveEnabled ? 'opacity-60' : 'hover:opacity-95',

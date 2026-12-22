@@ -103,6 +103,7 @@ function ApplicationUnlockForm() {
           >
             지원서 비밀번호
           </label>
+          <p id="application-access-hint" className="text-xs text-slate-500">숫자 6자리</p>
           <input
             id="application-access-pin"
             type="password"
@@ -116,7 +117,7 @@ function ApplicationUnlockForm() {
             onChange={(event) =>
               setPin(event.target.value.replace(/[^0-9]/g, '').slice(0, 6))
             }
-            aria-describedby={error ? 'application-access-error' : undefined}
+            aria-describedby={`application-access-hint${error ? ' application-access-error' : ''}`}
             className="w-full rounded-lg border border-slate-300 px-4 py-3 text-center text-xl tracking-widest outline-none focus:border-slate-700"
           />
         </div>

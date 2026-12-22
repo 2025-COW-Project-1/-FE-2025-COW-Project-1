@@ -17,11 +17,19 @@ export const withApiBase = (path: string) =>
 export class ApiError extends Error {
   status: number;
   body: unknown;
+  /** 429 응답의 Retry-After(초). 헤더가 없거나 읽을 수 없으면 undefined. */
+  retryAfterSeconds?: number;
 
-  constructor(status: number, body: unknown, message?: string) {
+  constructor(
+    status: number,
+    body: unknown,
+    message?: string,
+    retryAfterSeconds?: number,
+  ) {
     super(message ?? `API Error: ${status}`);
     this.status = status;
     this.body = body;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -202,10 +210,15 @@ async function requestResponse(
     if (!msg && data) {
       msg = typeof data === "string" ? data : JSON.stringify(data, null, 2);
     }
-    throw new ApiError(res.status, data, msg);
+    throw new ApiError(res.status, data, msg, parseRetryAfter(res));
   }
 
   return res;
+}
+
+function parseRetryAfter(res: Response): number | undefined {
+  const seconds = Number(res.headers.get("Retry-After"));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : undefined;
 }
 
 async function readResponseData(res: Response): Promise<unknown> {

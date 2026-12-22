@@ -728,10 +728,6 @@ export default function OrderPage() {
                 <h3 className="text-sm font-bold text-slate-900">
                   배송지 정보
                 </h3>
-                <p className="mt-1 text-xs text-slate-600">
-                  주소 검색은 카카오맵 API 연동 단계에서 연결할 예정입니다.
-                </p>
-
                 <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <label className="text-sm font-semibold text-slate-700">
                     우편번호 <span className="text-rose-500">*</span>
