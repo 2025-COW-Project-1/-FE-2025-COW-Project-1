@@ -74,6 +74,27 @@ export type OrderQuoteResponse = {
   finalAmount: number;
 };
 
+export type OrderLookupRequest = {
+  buyerName: string;
+  orderNo: string;
+  phoneLast4: string;
+};
+
+export type OrderFindSummary = {
+  orderNo: string;
+  orderedAt?: string;
+  status?: string;
+  itemSummary?: string;
+};
+
+export type OrderFindVerifyResponse = {
+  accessToken: string;
+  expiresInSeconds: number;
+  orders: OrderFindSummary[];
+};
+
+export const ORDER_FIND_TOKEN_HEADER = 'X-Order-Find-Token';
+
 export type OrderDetailOption = {
   groupName: string;
   valueName: string;
@@ -131,6 +152,7 @@ export type OrderDetailResponse = {
     addressLine1?: string;
     addressLine2?: string;
     deliveryMemo?: string;
+    trackingInformation?: string;
   };
   items: OrderDetailItem[];
   raw: unknown;
@@ -700,10 +722,37 @@ export function toOrderDetailResponse(raw: unknown): OrderDetailResponse {
             'deliveryMemo',
             'delivery_memo',
           ),
+          trackingInformation: pickString(
+            fulfillmentRecord,
+            'trackingInformation',
+            'tracking_information',
+          ),
         }
       : undefined,
     items,
     raw,
+  };
+}
+
+function toOrderFindVerifyResponse(raw: unknown): OrderFindVerifyResponse {
+  const record = asRecord(raw);
+  const orders = Array.isArray(record?.orders) ? record.orders : [];
+  return {
+    accessToken: pickString(record, 'accessToken') ?? '',
+    expiresInSeconds: pickNumberish(record, 'expiresInSeconds') ?? 0,
+    orders: orders
+      .map((item): OrderFindSummary | null => {
+        const order = asRecord(item);
+        const orderNo = pickString(order, 'orderNo');
+        if (!orderNo) return null;
+        return {
+          orderNo,
+          orderedAt: pickDateTime(order, 'orderedAt'),
+          status: pickString(order, 'status'),
+          itemSummary: pickString(order, 'itemSummary'),
+        };
+      })
+      .filter((order): order is OrderFindSummary => order !== null),
   };
 }
 
@@ -730,6 +779,38 @@ export const ordersApi = {
     const trimmed = token.trim();
     const data = await api<unknown>(
       withApiBase(`/orders/view?token=${encodeURIComponent(trimmed)}`),
+    );
+    return toOrderDetailResponse(data);
+  },
+
+  /** 이름 + 주문번호 + 전화번호 뒷 4자리 조회. 무엇이 틀렸는지는 서버가 구분해 주지 않는다. */
+  async lookupOrder(payload: OrderLookupRequest) {
+    const data = await api<unknown>(withApiBase('/orders/lookup'), {
+      method: 'POST',
+      body: payload,
+    });
+    return toOrderDetailResponse(data);
+  },
+
+  sendFindCode(email: string) {
+    return api<void>(withApiBase('/orders/find/email-code'), {
+      method: 'POST',
+      body: { email },
+    });
+  },
+
+  async verifyFindCode(email: string, code: string) {
+    const data = await api<unknown>(withApiBase('/orders/find/verify'), {
+      method: 'POST',
+      body: { email, code },
+    });
+    return toOrderFindVerifyResponse(data);
+  },
+
+  async getOrderByFindToken(orderNo: string, findToken: string) {
+    const data = await api<unknown>(
+      withApiBase(`/orders/find/${encodeURIComponent(orderNo)}`),
+      { headers: { [ORDER_FIND_TOKEN_HEADER]: findToken } },
     );
     return toOrderDetailResponse(data);
   },

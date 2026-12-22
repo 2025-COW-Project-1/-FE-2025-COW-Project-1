@@ -32,6 +32,7 @@ export default function HeaderMobile({ visible = true }: HeaderMobileProps) {
       apply: pathname.startsWith('/apply'),
       feedback: pathname.startsWith('/feedback'),
       cart: pathname.startsWith('/cart'),
+      lookup: pathname.startsWith('/lookup'),
     }),
     [pathname],
   );
@@ -243,6 +244,14 @@ export default function HeaderMobile({ visible = true }: HeaderMobileProps) {
             className={`${menuBase} ${isActive.cart ? menuActive : menuIdle}`}
           >
             장바구니
+          </Link>
+
+          <Link
+            to="/lookup"
+            onClick={closeAllAndScrollTop}
+            className={`${menuBase} ${isActive.lookup ? menuActive : menuIdle}`}
+          >
+            주문 조회
           </Link>
 
           <Link

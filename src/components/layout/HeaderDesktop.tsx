@@ -20,6 +20,7 @@ export default function HeaderDesktop() {
       apply: pathname.startsWith('/apply'),
       feedback: pathname.startsWith('/feedback'),
       cart: pathname.startsWith('/cart'),
+      lookup: pathname.startsWith('/lookup'),
     }),
     [pathname],
   );
@@ -135,6 +136,17 @@ export default function HeaderDesktop() {
         className={`${navBase} ${isActive.cart ? navActive : navIdle}`}
       >
         장바구니
+      </Link>
+
+      <Link
+        to="/lookup"
+        onClick={() => {
+          setOpen(null);
+          scrollToTopAfterNav();
+        }}
+        className={`${navBase} ${isActive.lookup ? navActive : navIdle}`}
+      >
+        주문 조회
       </Link>
 
       <Link

@@ -256,6 +256,15 @@ export default function SiteLayout() {
                       공지사항
                     </Link>
                   </li>
+                  <li>
+                    <Link
+                      to="/lookup"
+                      state={{ scrollFromFooter: true }}
+                      className="text-slate-600 hover:text-primary"
+                    >
+                      주문 조회
+                    </Link>
+                  </li>
                 </ul>
               </div>
 

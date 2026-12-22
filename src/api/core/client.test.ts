@@ -94,6 +94,29 @@ describe('api', () => {
     expect((err as ApiError).message).toBe('없음');
   });
 
+  it('429의 Retry-After 헤더를 초 단위로 ApiError에 담는다', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ message: '요청 횟수 초과' }), {
+          status: 429,
+          headers: { 'Retry-After': '180' },
+        }),
+      ),
+    );
+
+    const err = await api('/x').catch((e: unknown) => e);
+    expect((err as ApiError).status).toBe(429);
+    expect((err as ApiError).retryAfterSeconds).toBe(180);
+  });
+
+  it('Retry-After 헤더가 없으면 retryAfterSeconds는 undefined다', async () => {
+    vi.stubGlobal('fetch', mockFetch(429, { message: '요청 횟수 초과' }));
+
+    const err = await api('/x').catch((e: unknown) => e);
+    expect((err as ApiError).retryAfterSeconds).toBeUndefined();
+  });
+
   it('401이고 refresh token이 없으면 clearAuth를 호출한다', async () => {
     vi.stubGlobal('fetch', mockFetch(401, { message: 'unauthorized' }));
 

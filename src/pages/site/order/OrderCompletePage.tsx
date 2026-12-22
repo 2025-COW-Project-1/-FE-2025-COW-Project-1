@@ -86,42 +86,11 @@ function formatMoney(value?: number | null) {
   return `${value.toLocaleString('ko-KR')}원`;
 }
 
-function resolveDepositDeadlineText(
-  raw: string | undefined,
-  orderNo: string | undefined,
-) {
-  if (raw && raw.trim().length > 0) return formatDateTime(raw);
-
-  const fromOrderNo = parseOrderNoDate(orderNo);
-  const base = fromOrderNo ?? new Date();
-  const deadline = new Date(base);
-  deadline.setDate(deadline.getDate() + 1);
-  deadline.setHours(23, 59, 0, 0);
-  return formatDateTime(deadline.toISOString());
-}
-
-function parseOrderNoDate(orderNo: string | undefined) {
-  if (!orderNo) return null;
-  const match = orderNo.match(/(\d{14})/);
-  if (!match) return null;
-  const value = match[1];
-  const yyyy = Number(value.slice(0, 4));
-  const mm = Number(value.slice(4, 6));
-  const dd = Number(value.slice(6, 8));
-  const hh = Number(value.slice(8, 10));
-  const mi = Number(value.slice(10, 12));
-  const ss = Number(value.slice(12, 14));
-  if (
-    !Number.isFinite(yyyy) ||
-    !Number.isFinite(mm) ||
-    !Number.isFinite(dd) ||
-    !Number.isFinite(hh) ||
-    !Number.isFinite(mi) ||
-    !Number.isFinite(ss)
-  ) {
-    return null;
-  }
-  return new Date(yyyy, mm - 1, dd, hh, mi, ss);
+/** 입금 마감을 모르면 지어내지 않고 비워 둔다. */
+function resolveDepositDeadlineText(raw: string | undefined) {
+  if (!raw || raw.trim().length === 0) return '';
+  const text = formatDateTime(raw);
+  return text === '-' ? '' : text;
 }
 
 function hasPaymentInfo(
@@ -257,7 +226,7 @@ function PaymentInfoCard({
         </div>
       )}
 
-      {showDepositDeadlineNotice && (
+      {showDepositDeadlineNotice && depositDeadlineText && (
         <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-4 text-center">
           <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-700">
             입금 마감
@@ -266,7 +235,7 @@ function PaymentInfoCard({
             {depositDeadlineText}
           </p>
           <p className="mt-1 text-sm leading-relaxed text-amber-900/90">
-            마감 전까지 입금을 완료해야 관리자의 입금 확인 후, 주문이 확정돼요.
+            마감 전까지 입금해야 주문이 확정돼요.
           </p>
         </div>
       )}
@@ -368,7 +337,6 @@ export default function OrderCompletePage() {
     : '-';
   const depositDeadlineText = resolveDepositDeadlineText(
     displayOrder.depositDeadline,
-    displayOrder.orderNo,
   );
   const paymentAccountNumberToCopy = useMemo(
     () =>
@@ -390,12 +358,6 @@ export default function OrderCompletePage() {
   );
   const summaryRows = useMemo(
     () => [
-      {
-        key: 'orderNo',
-        label: '주문번호',
-        value: displayOrder.orderNo ?? '-',
-        valueBreakClassName: 'break-all',
-      },
       {
         key: 'status',
         label: '주문상태',
@@ -426,7 +388,6 @@ export default function OrderCompletePage() {
     [
       depositDeadlineText,
       displayOrder.finalAmount,
-      displayOrder.orderNo,
       displayOrder.shippingFee,
       displayOrder.status,
       displayOrder.totalAmount,
@@ -442,6 +403,16 @@ export default function OrderCompletePage() {
       toast.success('계좌번호를 복사했어요.');
     } catch {
       toast.error('복사에 실패했어요. 직접 입력해주세요.');
+    }
+  };
+
+  const copyOrderNo = async () => {
+    if (!displayOrder.orderNo) return;
+    try {
+      await navigator.clipboard.writeText(displayOrder.orderNo);
+      toast.success('주문번호를 복사했어요.');
+    } catch {
+      toast.error('복사에 실패했어요. 직접 적어 두세요.');
     }
   };
 
@@ -461,8 +432,28 @@ export default function OrderCompletePage() {
             </p>
           ) : (
             <p className="mt-3 text-[0.9rem] leading-7 text-emerald-800 sm:mt-2 sm:text-sm sm:leading-relaxed">
-              아래 입금 마감 시간 전까지 입금을 완료하면 주문이 확정됩니다.
+              아래 계좌로 입금해 주세요.
             </p>
+          )}
+          {displayOrder.orderNo && (
+            <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-white px-4 py-3">
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold tracking-wide text-slate-500">
+                  주문번호
+                </p>
+                <p className="mt-1 break-all text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+                  {displayOrder.orderNo}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => void copyOrderNo()}
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              >
+                <Copy size={15} aria-hidden="true" />
+                복사
+              </button>
+            </div>
           )}
           {loading && (
             <p className="mt-3 text-sm font-semibold text-emerald-900">
@@ -502,7 +493,7 @@ export default function OrderCompletePage() {
               <p
                 className={[
                   'mt-1 text-base',
-                  row.valueBreakClassName ?? 'wrap-break-word',
+                  'wrap-break-word',
                   row.key === 'status'
                     ? getStatusTextClass(row.rawStatus)
                     : 'font-semibold text-slate-900',
@@ -519,8 +510,9 @@ export default function OrderCompletePage() {
             다음 단계 안내
           </p>
           <ol className="mt-2 space-y-1 text-[0.75rem] leading-5 text-amber-900/90 sm:mt-2 sm:space-y-1 sm:text-sm sm:leading-relaxed">
-            <li>1. 입금 완료 후 주문 상태가 업데이트돼요.</li>
-            <li>2. 주문 관련 안내는 입력한 이메일로 전달돼요.</li>
+            <li>1. 입금이 확인되면 주문 상태가 바뀌어요.</li>
+            <li>2. 주문 조회에서 주문번호로 상태를 확인할 수 있어요.</li>
+            <li>3. 주문 안내는 입력한 이메일로도 보내드려요.</li>
           </ol>
         </div>
 
@@ -532,6 +524,16 @@ export default function OrderCompletePage() {
         )}
 
         <div className="mt-6 grid grid-cols-1 gap-3 sm:flex sm:flex-wrap sm:gap-2">
+          <Link
+            to={
+              displayOrder.orderNo
+                ? `/lookup#orderNo=${encodeURIComponent(displayOrder.orderNo)}`
+                : '/lookup'
+            }
+            className="inline-flex h-12 items-center justify-center rounded-2xl bg-primary px-4 text-[15px] font-semibold text-white hover:opacity-95 sm:h-11 sm:px-5 sm:text-sm"
+          >
+            주문 조회
+          </Link>
           <Link
             to="/projects"
             className="inline-flex h-12 items-center justify-center rounded-2xl border border-slate-200 px-4 text-[15px] font-semibold text-slate-700 hover:bg-slate-50 sm:h-11 sm:px-5 sm:text-sm"
