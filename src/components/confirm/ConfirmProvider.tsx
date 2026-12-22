@@ -115,6 +115,7 @@ export default function ConfirmProvider({ children }: PropsWithChildren) {
         cancelText={state.options.cancelText}
         danger={state.options.danger}
         confirmDisabled={state.options.confirmDisabled || state.loading}
+        verificationText={state.options.verificationText}
         onConfirm={handleConfirm}
         onClose={() => closeWith(false)}
       />

@@ -7,6 +7,7 @@ export type ConfirmOptions = {
   cancelText?: string;
   danger?: boolean;
   confirmDisabled?: boolean;
+  verificationText?: string;
 };
 
 export type ConfirmContextValue = {

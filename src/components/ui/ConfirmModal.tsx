@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Info, TriangleAlert } from 'lucide-react';
 
 type ConfirmModalProps = {
   open: boolean;
@@ -9,48 +10,68 @@ type ConfirmModalProps = {
   cancelText?: string;
   danger?: boolean;
   confirmDisabled?: boolean;
+  verificationText?: string;
   onConfirm: () => void;
   onClose: () => void;
 };
 
-export default function ConfirmModal({
-  open,
+export default function ConfirmModal({ open, ...props }: ConfirmModalProps) {
+  if (typeof document === 'undefined' || !open) return null;
+  return <ConfirmDialog key={`${props.title}:${props.verificationText}`} {...props} />;
+}
+
+function ConfirmDialog({
   title = '확인',
   description,
   confirmText = '확인',
   cancelText = '취소',
   danger = false,
   confirmDisabled = false,
+  verificationText,
   onConfirm,
   onClose,
-}: ConfirmModalProps) {
+}: Omit<ConfirmModalProps, 'open'>) {
+  const id = useId();
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [verificationValue, setVerificationValue] = useState('');
+  const blocked = confirmDisabled || (verificationText !== undefined && verificationValue !== verificationText);
 
   useEffect(() => {
-    if (typeof document === 'undefined') return;
-    if (!open) return;
     const previousOverflow = document.body.style.overflow;
+    const previousFocus = document.activeElement as HTMLElement | null;
     document.body.style.overflow = 'hidden';
     return () => {
       document.body.style.overflow = previousOverflow;
+      previousFocus?.focus();
     };
-  }, [open]);
+  }, []);
 
   useEffect(() => {
-    if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
+      if (event.key === 'Tab') {
+        const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button') ?? [])
+          .filter((control) => !control.disabled);
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, open]);
+  }, [onClose]);
 
   useEffect(() => {
-    if (!open) return;
-    cancelButtonRef.current?.focus();
-  }, [open]);
-
-  if (typeof document === 'undefined' || !open) return null;
+    (inputRef.current ?? cancelButtonRef.current)?.focus();
+  }, []);
 
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
@@ -61,9 +82,11 @@ export default function ConfirmModal({
       />
       <div
         role="dialog"
+        ref={dialogRef}
         aria-modal="true"
-        aria-labelledby="confirm-modal-title"
-        className="relative w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-xl transition"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={description ? `${id}-description` : undefined}
+        className="relative max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-lg border border-slate-200 bg-white p-6 shadow-xl transition"
         onClick={(event) => event.stopPropagation()}
       >
         <div className="flex items-start gap-3">
@@ -74,27 +97,25 @@ export default function ConfirmModal({
             ].join(' ')}
             aria-hidden="true"
           >
-            {danger ? (
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}>
-                <path d="M12 9v5" strokeLinecap="round" />
-                <path d="M12 17h.01" strokeLinecap="round" />
-                <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z" strokeLinejoin="round" />
-              </svg>
-            ) : (
-              <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2}>
-                <circle cx="12" cy="12" r="9" />
-                <path d="M12 8v4" strokeLinecap="round" />
-                <path d="M12 16h.01" strokeLinecap="round" />
-              </svg>
-            )}
+            {danger ? <TriangleAlert className="size-5" /> : <Info className="size-5" />}
           </div>
           <div>
-            <div id="confirm-modal-title" className="text-lg font-bold text-slate-900">
+            <div id={`${id}-title`} className="text-lg font-bold text-slate-900">
               {title}
             </div>
-            {description && <p className="mt-2 text-sm text-slate-600">{description}</p>}
+            {description && <p id={`${id}-description`} className="mt-2 whitespace-pre-line break-words text-sm text-slate-600">{description}</p>}
           </div>
         </div>
+        {verificationText !== undefined && (
+          <div className="mt-5 space-y-2">
+            <label htmlFor={`${id}-verification`} className="block text-sm font-semibold text-slate-700">삭제할 공지 제목</label>
+            <p id={`${id}-verification-hint`} className="break-words text-sm text-slate-600">{verificationText}</p>
+            <input id={`${id}-verification`} ref={inputRef} value={verificationValue}
+              onChange={(event) => setVerificationValue(event.target.value)} autoComplete="off"
+              aria-describedby={`${id}-verification-hint`} placeholder="공지 제목을 그대로 입력"
+              className="h-11 w-full rounded-lg border border-slate-300 px-3 text-sm outline-none focus:border-primary focus:ring-2 focus:ring-primary/20" />
+          </div>
+        )}
         <div className="mt-6 flex justify-end gap-2">
           <button
             type="button"
@@ -106,12 +127,12 @@ export default function ConfirmModal({
           </button>
           <button
             type="button"
-            onClick={onConfirm}
-            disabled={confirmDisabled}
+            onClick={() => { if (!blocked) onConfirm(); }}
+            disabled={blocked}
             className={[
               'rounded-lg px-4 py-2 text-sm font-bold text-white transition',
               danger ? 'bg-rose-600' : 'bg-primary',
-              confirmDisabled
+              blocked
                 ? 'cursor-not-allowed opacity-60'
                 : danger
                 ? 'hover:bg-rose-500'

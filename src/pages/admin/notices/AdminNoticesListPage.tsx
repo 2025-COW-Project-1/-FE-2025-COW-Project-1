@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { RefreshCw } from 'lucide-react';
 import Reveal from '../../../components/ui/Reveal';
+import { Skeleton } from '../../../components/ui/Skeleton';
 import { useConfirm } from '../../../components/confirm/useConfirm';
 import { useToast } from '../../../components/toast/useToast';
 import {
@@ -99,16 +101,9 @@ export default function AdminNoticesListPage() {
         description: '이 공지사항을 삭제할까요?',
         danger: true,
         confirmText: '삭제',
+        verificationText: notice.title,
       });
       if (!ok) return;
-
-      const typed = window.prompt(
-        `삭제하려면 공지 제목을 입력해 주세요.\n제목: ${notice.title}`
-      );
-      if (typed !== notice.title) {
-        toast.error('제목이 일치하지 않아 삭제를 취소했어요.');
-        return;
-      }
 
       try {
         await adminNoticesApi.delete(String(notice.id));
@@ -200,9 +195,26 @@ export default function AdminNoticesListPage() {
         delayMs={180}
         className="mx-auto mt-6 max-w-4xl rounded-3xl border border-slate-200 bg-white px-6 py-4 shadow-sm"
       >
-        {loading && <p className="text-sm text-slate-500">불러오는 중...</p>}
+        {loading && (
+          <div role="status" aria-label="공지사항 불러오는 중" className="space-y-4">
+            <span className="sr-only">공지사항을 불러오는 중...</span>
+            {[0, 1, 2].map((index) => (
+              <div key={index} aria-hidden="true" className="space-y-3 border-b border-slate-100 py-5">
+                <Skeleton className="h-6 w-2/3" />
+                <Skeleton className="h-3 w-24" />
+                <Skeleton className="h-4 w-full" />
+                <Skeleton className="h-9 w-40" />
+              </div>
+            ))}
+          </div>
+        )}
         {error && (
-          <p className="text-sm font-semibold text-rose-600">{error}</p>
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-3 py-5">
+            <p className="text-sm font-semibold text-rose-600">{error}</p>
+            <button type="button" onClick={() => void load()} className="inline-flex h-10 items-center gap-2 rounded-lg border border-slate-200 px-3 text-sm font-semibold text-slate-700 hover:bg-slate-50">
+              <RefreshCw className="size-4" aria-hidden="true" />다시 시도
+            </button>
+          </div>
         )}
 
         {emptyMessage && (
@@ -212,7 +224,7 @@ export default function AdminNoticesListPage() {
         )}
 
         <div className="grid gap-4">
-          {filtered.map((notice) => {
+          {!loading && !error && filtered.map((notice) => {
             const raw = toDateValue(notice.updatedAt ?? notice.createdAt);
             const date = raw ? formatYmd(raw) : '';
             return (
