@@ -60,6 +60,7 @@ jobs:
           fi
 
           # GitHub-hosted runner가 접근 가능한 Coolify HTTPS webhook을 사용한다.
+          # Coolify v4의 deploy API는 POST만 받는다 (GET은 405).
           # 연결 불가 상태를 장시간 대기하지 않고, image push 후 원인을 명확히 남긴다.
           curl --fail --silent --show-error --output /dev/null \
             --connect-timeout 10 \
@@ -68,7 +69,7 @@ jobs:
             --retry-delay 3 \
             --retry-connrefused \
             --write-out 'Coolify webhook HTTP %{http_code}\n' \
-            --request GET "$COOLIFY_WEBHOOK_URL" \
+            --request POST "$COOLIFY_WEBHOOK_URL" \
             --header "Authorization: Bearer $COOLIFY_API_TOKEN"
 
       - name: Verify deployment (smoke check)
