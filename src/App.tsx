@@ -26,6 +26,7 @@ const CartPage = lazy(() => import('./pages/site/cart/CartPage'));
 const OrderPage = lazy(() => import('./pages/site/order/OrderPage'));
 const OrderCompletePage = lazy(() => import('./pages/site/order/OrderCompletePage'));
 const OrderViewPage = lazy(() => import('./pages/site/order/OrderViewPage'));
+const OrderLookupPage = lazy(() => import('./pages/site/order/OrderLookupPage'));
 const LoginPage = lazy(() => import('./pages/site/auth/LoginPage'));
 const AdminDashboardPage = lazy(() => import('./pages/admin/dashboard/AdminDashboardPage'));
 const AdminProjectsListPage = lazy(() => import('./pages/admin/projects/AdminProjectsListPage'));
@@ -67,7 +68,8 @@ export default function App() {
           <Route path="/order" element={<OrderPage />} />
           <Route path="/order/complete" element={<OrderCompletePage />} />
           <Route path="/orders/view" element={<OrderViewPage />} />
-          <Route path="/orders/lookup" element={<Navigate to="/" replace />} />
+          <Route path="/lookup" element={<OrderLookupPage />} />
+          <Route path="/orders/lookup" element={<Navigate to="/lookup" replace />} />
           <Route path="/orders/enroll" element={<Navigate to="/" replace />} />
           <Route path="/payouts" element={<PayoutsPage />} />
           <Route path="/about" element={<AboutPage />} />

@@ -38,6 +38,18 @@ test.describe('스모크: 핵심 라우트 렌더링', () => {
     ).toBeVisible();
   });
 
+  test('주문 조회 페이지가 렌더링되고 메일 링크의 주문번호를 채운다', async ({
+    page,
+  }) => {
+    await page.goto('/lookup#orderNo=20261222a1b2c3');
+
+    await expect(
+      page.getByRole('heading', { name: '주문 조회', level: 1 }),
+    ).toBeVisible();
+    await expect(page.getByLabel('주문번호')).toHaveValue('20261222a1b2c3');
+    await expect(page.getByRole('button', { name: '조회하기' })).toBeVisible();
+  });
+
   test('프로젝트 목록 페이지가 렌더링된다', async ({ page }) => {
     await page.goto('/projects');
 
