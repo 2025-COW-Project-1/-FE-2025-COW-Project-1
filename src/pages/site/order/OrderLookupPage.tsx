@@ -19,6 +19,7 @@ import {
   isValidEmail,
   maskEmail,
   normalizeOrderNo,
+  toLockTarget,
   normalizePhoneLast4,
   readOrderNoFromHash,
   validateLookupForm,
@@ -80,6 +81,43 @@ function useLock() {
   };
 }
 
+type TargetLock = { until: number; message: string };
+
+/**
+ * 대상(주문번호·이메일)별 잠금. 서버가 "IP + 대상"으로 잠그므로
+ * 다른 값을 입력하면 바로 다시 시도할 수 있어야 한다.
+ */
+function useTargetLock() {
+  const [locks, setLocks] = useState<Record<string, TargetLock>>({});
+
+  useEffect(() => {
+    const untils = Object.values(locks).map((lock) => lock.until);
+    if (untils.length === 0) return;
+    const timer = window.setTimeout(
+      () =>
+        setLocks((current) => {
+          const now = Date.now();
+          return Object.fromEntries(
+            Object.entries(current).filter(([, lock]) => lock.until > now),
+          );
+        }),
+      Math.max(0, Math.min(...untils) - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [locks]);
+
+  return {
+    /** 이 대상이 잠겨 있으면 안내 문구, 아니면 null */
+    messageFor: (target: string): string | null =>
+      locks[target]?.message ?? null,
+    lockFor: (target: string, seconds: number, message: string) =>
+      setLocks((current) => ({
+        ...current,
+        [target]: { until: Date.now() + seconds * 1000, message },
+      })),
+  };
+}
+
 export default function OrderLookupPage() {
   const location = useLocation();
   const [view, setView] = useState<View>('form');
@@ -91,7 +129,8 @@ export default function OrderLookupPage() {
     readOrderNoFromHash(location.hash),
   );
   const [lookupError, setLookupError] = useState<string | null>(null);
-  const lookupLock = useLock();
+  const lookupLock = useTargetLock();
+  const lookupLockMessage = lookupLock.messageFor(toLockTarget(orderNo));
 
   // 주문번호 찾기
   const [email, setEmail] = useState('');
@@ -102,7 +141,8 @@ export default function OrderLookupPage() {
   const [session, setSession] = useState<FindSession | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   const sendLock = useLock();
-  const verifyLock = useLock();
+  const verifyLock = useTargetLock();
+  const verifyLockMessage = verifyLock.messageFor(toLockTarget(email));
 
   const [busy, setBusy] = useState(false);
   const [order, setOrder] = useState<OrderDetailResponse | null>(null);
@@ -133,8 +173,11 @@ export default function OrderLookupPage() {
       show('detail');
     } catch (error) {
       const wait = getRetryAfterSeconds(error, LOOKUP_LOCK_SECONDS);
-      if (wait !== null) lookupLock.lockFor(wait);
-      setLookupError(getLookupError(error));
+      if (wait !== null) {
+        lookupLock.lockFor(toLockTarget(orderNo), wait, getLookupError(error));
+      } else {
+        setLookupError(getLookupError(error));
+      }
     } finally {
       setBusy(false);
     }
@@ -188,8 +231,15 @@ export default function OrderLookupPage() {
       show('list');
     } catch (error) {
       const wait = getRetryAfterSeconds(error, LOOKUP_LOCK_SECONDS);
-      if (wait !== null) verifyLock.lockFor(wait);
-      setFindError(getFindVerifyError(error));
+      if (wait !== null) {
+        verifyLock.lockFor(
+          toLockTarget(email),
+          wait,
+          getFindVerifyError(error),
+        );
+      } else {
+        setFindError(getFindVerifyError(error));
+      }
     } finally {
       setBusy(false);
     }
@@ -416,7 +466,7 @@ export default function OrderLookupPage() {
               </label>
               <button
                 type="submit"
-                disabled={busy || verifyLock.locked}
+                disabled={busy || verifyLockMessage !== null}
                 className={PRIMARY_BUTTON_CLASS}
               >
                 확인
@@ -429,9 +479,9 @@ export default function OrderLookupPage() {
               {findNotice}
             </p>
           )}
-          {findError && (
+          {(findError ?? (codeSent ? verifyLockMessage : null)) && (
             <p className="mt-4 text-sm font-semibold text-rose-600" role="alert">
-              {findError}
+              {findError ?? verifyLockMessage}
             </p>
           )}
 
@@ -503,12 +553,12 @@ export default function OrderLookupPage() {
               </div>
             </div>
 
-            {lookupError && (
+            {(lookupLockMessage ?? lookupError) && (
               <p
                 className="mt-4 text-sm font-semibold text-rose-600"
                 role="alert"
               >
-                {lookupError}
+                {lookupLockMessage ?? lookupError}
               </p>
             )}
 
@@ -525,7 +575,7 @@ export default function OrderLookupPage() {
               </button>
               <button
                 type="submit"
-                disabled={busy || lookupLock.locked}
+                disabled={busy || lookupLockMessage !== null}
                 className={`${PRIMARY_BUTTON_CLASS} w-full sm:w-auto sm:min-w-[120px]`}
               >
                 {busy ? '조회 중...' : '조회하기'}

@@ -130,6 +130,67 @@ it('429면 다시 시도할 수 있는 시간을 알려 주고 조회 버튼을 
   expect(screen.getByRole('button', { name: '조회하기' })).toBeDisabled();
 });
 
+it('잠긴 주문번호를 다른 값으로 바꾸면 다시 조회할 수 있고, 되돌리면 다시 잠긴다', async () => {
+  vi.mocked(ordersApi.lookupOrder).mockRejectedValue(
+    new ApiError(429, null, undefined, 180),
+  );
+  renderPage();
+
+  fillLookupForm();
+  const orderNoInput = screen.getByLabelText('주문번호');
+  const lockedOrderNo = (orderNoInput as HTMLInputElement).value;
+  fireEvent.click(screen.getByRole('button', { name: '조회하기' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('3분 뒤');
+
+  fireEvent.change(orderNoInput, { target: { value: '20261201zzzzzz' } });
+  expect(screen.getByRole('button', { name: '조회하기' })).toBeEnabled();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+  // 대소문자·공백만 다른 값은 같은 주문번호로 본다
+  fireEvent.change(orderNoInput, {
+    target: { value: ` ${lockedOrderNo.toUpperCase()} ` },
+  });
+  expect(screen.getByRole('button', { name: '조회하기' })).toBeDisabled();
+  expect(screen.getByRole('alert')).toHaveTextContent('3분 뒤');
+});
+
+it('인증 코드를 여러 번 틀려 잠기면 그 이메일만 확인 버튼이 잠긴다', async () => {
+  vi.mocked(ordersApi.sendFindCode).mockResolvedValue(undefined);
+  vi.mocked(ordersApi.verifyFindCode).mockRejectedValue(
+    new ApiError(429, null, undefined, 180),
+  );
+  renderPage();
+
+  fireEvent.click(screen.getByRole('button', { name: '주문번호를 모르시나요?' }));
+  fireEvent.change(screen.getByLabelText('이메일'), {
+    target: { value: 'hong@example.com' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '인증 코드 받기' }));
+  fireEvent.change(await screen.findByLabelText('인증 코드'), {
+    target: { value: '000000' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '확인' }));
+
+  expect(await screen.findByRole('alert')).toHaveTextContent('3분 뒤');
+  expect(screen.getByRole('button', { name: '확인' })).toBeDisabled();
+
+  fireEvent.change(screen.getByLabelText('이메일'), {
+    target: { value: 'kim@example.com' },
+  });
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: '인증 코드 받기' }));
+  await screen.findByLabelText('인증 코드');
+  expect(screen.getByRole('button', { name: '확인' })).toBeEnabled();
+
+  // 잠긴 이메일로 돌아오면 코드를 다시 받아도 확인은 잠겨 있다
+  fireEvent.change(screen.getByLabelText('이메일'), {
+    target: { value: 'Hong@example.com' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: '인증 코드 받기' }));
+  await screen.findByLabelText('인증 코드');
+  expect(screen.getByRole('button', { name: '확인' })).toBeDisabled();
+});
+
 async function goToOrderList() {
   vi.mocked(ordersApi.sendFindCode).mockResolvedValue(undefined);
   vi.mocked(ordersApi.verifyFindCode).mockResolvedValue({

@@ -10,6 +10,7 @@ import {
   maskEmail,
   normalizePhoneLast4,
   readOrderNoFromHash,
+  toLockTarget,
   validateLookupForm,
 } from './lookup';
 
@@ -153,5 +154,12 @@ describe('maskEmail', () => {
   it('아이디 앞 두 글자만 남긴다', () => {
     expect(maskEmail('hong@example.com')).toBe('ho***@example.com');
     expect(maskEmail('a@mju.ac.kr')).toBe('a***@mju.ac.kr');
+  });
+});
+
+describe('toLockTarget', () => {
+  it('공백을 없애고 소문자로 맞춘다', () => {
+    expect(toLockTarget(' 20261222A7K3Q9 ')).toBe('20261222a7k3q9');
+    expect(toLockTarget('Hong@Example.com')).toBe('hong@example.com');
   });
 });
