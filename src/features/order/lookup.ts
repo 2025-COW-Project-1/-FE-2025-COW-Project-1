@@ -30,6 +30,13 @@ export function normalizeOrderNo(value: string): string {
   return value.replace(/\s+/g, '');
 }
 
+/**
+ * 잠금 대상 비교용 값. 서버가 대상을 공백 제거 + 소문자로 맞춰 비교하므로 같은 규칙을 쓴다.
+ */
+export function toLockTarget(value: string): string {
+  return value.replace(/\s+/g, '').toLowerCase();
+}
+
 export function normalizePhoneLast4(value: string): string {
   return value.replace(/\D/g, '').slice(0, 4);
 }
