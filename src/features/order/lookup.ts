@@ -1,4 +1,5 @@
 import { ApiError } from '../../api/core/client';
+import { fulfillmentStageLabel } from './statusLabel';
 
 /** 서버가 Retry-After를 주지 않을 때 쓰는 기본 잠금 시간(초). 서버 설정과 맞춘 값이다. */
 export const LOOKUP_LOCK_SECONDS = 180;
@@ -11,6 +12,18 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
   REFUND_REQUESTED: '환불 요청',
   REFUNDED: '환불 완료',
 };
+
+/** 구매자 화면의 주문 상태 문구. 모르는 상태는 원래 값을 그대로 돌려준다. */
+export function buyerOrderStatusLabel(
+  status: string,
+  fulfillmentMethod?: string,
+): string {
+  return (
+    ORDER_STATUS_LABELS[status] ??
+    fulfillmentStageLabel(status, fulfillmentMethod) ??
+    status
+  );
+}
 
 export type LookupForm = {
   buyerName: string;

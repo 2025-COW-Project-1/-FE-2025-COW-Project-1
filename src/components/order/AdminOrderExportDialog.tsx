@@ -7,10 +7,15 @@ import {
   type FulfillmentMethod,
 } from '../../api/admin/orderExport';
 import { ApiError } from '../../api/core/client';
+import Modal from '../ui/Modal';
 
 type Props = {
+  open: boolean;
+  onClose: () => void;
   projectId?: number;
+  /** 지금 보고 있는 상태 탭. 지정되면 파일에도 같은 상태만 담긴다. */
   status?: AdminOrderStatus;
+  statusLabel?: string;
 };
 
 function errorMessage(error: unknown) {
@@ -33,7 +38,13 @@ function saveFile(blob: Blob, fileName: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-export default function AdminOrderExportForm({ projectId, status }: Props) {
+export default function AdminOrderExportDialog({
+  open,
+  onClose,
+  projectId,
+  status,
+  statusLabel,
+}: Props) {
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [fulfillmentMethod, setFulfillmentMethod] = useState<FulfillmentMethod | ''>('');
@@ -75,39 +86,44 @@ export default function AdminOrderExportForm({ projectId, status }: Props) {
     }
   };
 
+  const fieldClassName = 'h-11 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-3 font-normal';
+
   return (
-    <section className="border-b border-slate-200 py-5">
-      <h2 className="text-lg font-bold text-slate-900">주문 엑셀 다운로드</h2>
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
+    <Modal open={open} title="주문 목록 다운로드" onClose={onClose} closeDisabled={pending}>
+      <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1 text-sm font-semibold">시작일
           <input type="date" value={startDate} onChange={(event) => setStartDate(event.target.value)}
-            className="h-10 rounded-lg border border-slate-300 bg-white px-3" />
+            className={fieldClassName} />
         </label>
         <label className="grid gap-1 text-sm font-semibold">종료일
           <input type="date" value={endDate} onChange={(event) => setEndDate(event.target.value)}
-            className="h-10 rounded-lg border border-slate-300 bg-white px-3" />
+            className={fieldClassName} />
         </label>
-        <label className="grid gap-1 text-sm font-semibold">수령 방식
+        <label className="grid gap-1 text-sm font-semibold sm:col-span-2">수령 방식
           <select value={fulfillmentMethod} onChange={(event) => setFulfillmentMethod(event.target.value as FulfillmentMethod | '')}
-            className="h-10 rounded-lg border border-slate-300 bg-white px-3">
+            className={fieldClassName}>
             <option value="">전체</option>
             <option value="PICKUP">현장 수령</option>
             <option value="DELIVERY">택배 배송</option>
           </select>
         </label>
       </div>
-      <p className="mt-3 text-xs text-slate-500">
+      <p className="mt-3 text-xs leading-relaxed text-slate-600">
         {allOrders
-          ? '전체 주문 다운로드는 시작일과 종료일을 모두 입력해야 합니다.'
-          : '프로젝트 주문은 날짜를 모두 비우거나 시작일과 종료일을 함께 입력할 수 있습니다.'}
-        {status ? ' 현재 주문 상태 필터도 파일에 적용됩니다.' : ''}
+          ? '전체 프로젝트 주문은 시작일과 종료일을 모두 입력해야 합니다.'
+          : '날짜를 모두 비우면 이 프로젝트의 모든 주문을 받습니다.'}
+        {status && statusLabel ? ` 지금 보고 있는 ‘${statusLabel}’ 상태의 주문만 파일에 담깁니다.` : ''}
       </p>
-      <button type="button" onClick={() => void download()} disabled={pending}
-        className="mt-4 inline-flex h-10 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white disabled:opacity-40">
-        <Download size={16} />{pending ? '파일 준비 중...' : 'XLSX 다운로드'}
-      </button>
       {error && <p role="alert" className="mt-3 text-sm text-rose-700">{error}</p>}
       {message && <p role="status" className="mt-3 text-sm text-emerald-700">{message}</p>}
-    </section>
+      <div className="mt-5 flex justify-end gap-2">
+        <button type="button" onClick={onClose} disabled={pending}
+          className="h-11 rounded-lg border border-slate-300 px-4 text-sm font-semibold text-slate-700 disabled:opacity-40">닫기</button>
+        <button type="button" onClick={() => void download()} disabled={pending}
+          className="inline-flex h-11 items-center gap-2 rounded-lg bg-primary px-4 text-sm font-semibold text-white disabled:opacity-40">
+          <Download size={16} aria-hidden="true" />{pending ? '파일 준비 중...' : 'XLSX 다운로드'}
+        </button>
+      </div>
+    </Modal>
   );
 }

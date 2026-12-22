@@ -13,9 +13,33 @@ export type AdminOrderStatus =
 
 export type AdminOrderFulfillmentMethod = 'PICKUP' | 'DELIVERY';
 
+export type TrackingUploadFailureReason =
+  | 'ORDER_NO_MISSING'
+  | 'ORDER_NOT_FOUND'
+  | 'DUPLICATED_ORDER_NO'
+  | 'NOT_DELIVERY'
+  | 'INVALID_STATUS'
+  | 'TRACKING_TOO_LONG';
+
+export type TrackingUploadResult = {
+  successCount: number;
+  skippedCount: number;
+  failureCount: number;
+  failures: Array<{
+    rowNumber: number;
+    orderNo: string | null;
+    reason: TrackingUploadFailureReason;
+    message: string;
+  }>;
+};
+
+export const TRACKING_UPLOAD_MAX_BYTES = 1024 * 1024;
+
 export type AdminOrderListItem = {
   orderId: number;
   orderNo?: string;
+  /** 대표 프로젝트 안에서의 주문 순번 (1, 2, 3…) */
+  projectOrderNo?: number;
   status: AdminOrderStatus;
   fulfillmentMethod?: AdminOrderFulfillmentMethod;
   finalAmount?: number;
@@ -24,12 +48,22 @@ export type AdminOrderListItem = {
   buyerPhone?: string;
   createdAt?: string;
   depositDeadline?: string;
+  /** 상품명·옵션·수량 요약. 예: "후리스(차콜/L) x1, 스티커 x2" */
+  itemSummary?: string;
+  trackingInformation?: string;
+};
+
+export type AdminOrderItemOption = {
+  groupName?: string;
+  valueName?: string;
+  additionalPrice?: number;
 };
 
 export type AdminOrderDetail = {
   order?: {
     orderId?: number;
     orderNo?: string;
+    projectOrderNo?: number;
     status?: AdminOrderStatus | string;
     totalAmount?: number;
     shippingFee?: number;
@@ -72,6 +106,7 @@ export type AdminOrderDetail = {
     quantity?: number;
     unitPrice?: number;
     lineAmount?: number;
+    options: AdminOrderItemOption[];
   }>;
   raw: unknown;
 };
@@ -171,6 +206,7 @@ function toListItem(raw: unknown): AdminOrderListItem | null {
   return {
     orderId,
     orderNo: pickString(record, 'orderNo', 'order_no'),
+    projectOrderNo: pickNumber(record, 'projectOrderNo', 'project_order_no'),
     status: status as AdminOrderStatus,
     fulfillmentMethod: pickString(
       record,
@@ -187,7 +223,32 @@ function toListItem(raw: unknown): AdminOrderListItem | null {
       'depositDeadline',
       'deposit_deadline',
     ),
+    itemSummary: pickString(record, 'itemSummary', 'item_summary'),
+    trackingInformation: pickString(
+      record,
+      'trackingInformation',
+      'tracking_information',
+    ),
   };
+}
+
+function toItemOptions(raw: unknown): AdminOrderItemOption[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((option) => {
+    const record = asRecord(option);
+    if (!record) return [];
+    return [
+      {
+        groupName: pickString(record, 'optionGroupNameSnapshot', 'groupName'),
+        valueName: pickString(record, 'optionValueNameSnapshot', 'valueName'),
+        additionalPrice: pickNumber(
+          record,
+          'additionalPriceSnapshot',
+          'additionalPrice',
+        ),
+      },
+    ];
+  });
 }
 
 function toDetail(raw: unknown): AdminOrderDetail {
@@ -219,6 +280,7 @@ function toDetail(raw: unknown): AdminOrderDetail {
             quantity: pickNumber(itemRecord, 'quantity'),
             unitPrice: pickNumber(itemRecord, 'unitPrice', 'unit_price'),
             lineAmount: pickNumber(itemRecord, 'lineAmount', 'line_amount'),
+            options: toItemOptions(itemRecord.options),
           },
         ];
       })
@@ -229,6 +291,11 @@ function toDetail(raw: unknown): AdminOrderDetail {
       ? {
           orderId: pickNumber(orderRecord, 'orderId', 'order_id', 'id'),
           orderNo: pickString(orderRecord, 'orderNo', 'order_no'),
+          projectOrderNo: pickNumber(
+            orderRecord,
+            'projectOrderNo',
+            'project_order_no',
+          ),
           status: pickString(orderRecord, 'status'),
           totalAmount: pickNumber(orderRecord, 'totalAmount', 'total_amount'),
           shippingFee: pickNumber(orderRecord, 'shippingFee', 'shipping_fee'),
@@ -363,6 +430,24 @@ export const adminOrdersApi = {
     return api<{ orderId: number; trackingInformation: string | null }>(
       withApiBase(`/admin/projects/${projectId}/orders/${orderId}/tracking-information`),
       { method: 'PUT', body: { trackingInformation } },
+    );
+  },
+
+  uploadTrackingFile(projectId: number, file: File) {
+    if (!/\.xlsx$/i.test(file.name)) {
+      throw new Error('XLSX 파일만 올릴 수 있습니다.');
+    }
+    if (file.size === 0) {
+      throw new Error('빈 파일입니다. 파일을 다시 확인해주세요.');
+    }
+    if (file.size > TRACKING_UPLOAD_MAX_BYTES) {
+      throw new Error('파일은 1MB 이하만 올릴 수 있습니다.');
+    }
+    const body = new FormData();
+    body.append('file', file);
+    return api<TrackingUploadResult>(
+      withApiBase(`/admin/projects/${projectId}/orders/tracking-information/upload`),
+      { method: 'POST', body },
     );
   },
 

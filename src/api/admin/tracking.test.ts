@@ -27,3 +27,18 @@ it('accepts 500 characters but rejects 501 before sending', async () => {
   expect(() => adminOrdersApi.updateTrackingInformation(4, 12, 'a'.repeat(501))).toThrow();
   expect(api).toHaveBeenCalledTimes(1);
 });
+it('uploads the tracking file as multipart form data', async () => {
+  const file = new File(['x'], 'orders.xlsx');
+  await adminOrdersApi.uploadTrackingFile(4, file);
+  const [path, options] = vi.mocked(api).mock.calls[0];
+  expect(path).toBe('/admin/projects/4/orders/tracking-information/upload');
+  expect(options?.method).toBe('POST');
+  expect((options?.body as FormData).get('file')).toBe(file);
+});
+it('rejects a non-xlsx, empty or oversized file before sending', () => {
+  expect(() => adminOrdersApi.uploadTrackingFile(4, new File(['x'], 'orders.csv'))).toThrow('XLSX');
+  expect(() => adminOrdersApi.uploadTrackingFile(4, new File([], 'orders.xlsx'))).toThrow('빈 파일');
+  const big = new File([new Uint8Array(1024 * 1024 + 1)], 'orders.xlsx');
+  expect(() => adminOrdersApi.uploadTrackingFile(4, big)).toThrow('1MB');
+  expect(api).not.toHaveBeenCalled();
+});
