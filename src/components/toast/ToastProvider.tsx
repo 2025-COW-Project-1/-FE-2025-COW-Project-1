@@ -110,7 +110,7 @@ export default function ToastProvider({ children }: PropsWithChildren) {
     <ToastContext.Provider value={value}>
       {children}
       {toast && (
-        <div className="fixed right-6 top-24 z-50 w-[calc(100%-3rem)] max-w-sm">
+        <div className="fixed right-6 top-24 z-[9999] w-[calc(100%-3rem)] max-w-sm">
           <div
             className={[
               toastStyles,
