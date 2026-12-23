@@ -1,7 +1,7 @@
 import type { OrderDetailResponse } from '../../api/site/orders';
 import { Copy } from 'lucide-react';
 import { useToast } from '../toast/useToast';
-import { ORDER_STATUS_LABELS } from '../../features/order/lookup';
+import { buyerOrderStatusLabel } from '../../features/order/lookup';
 
 const FULFILLMENT_LABELS: Record<string, string> = {
   PICKUP: '현장 수령',
@@ -160,7 +160,7 @@ export default function OrderDetailCard({
       label: '주문상태',
       rawStatus: order.status,
       value: order.status
-        ? (ORDER_STATUS_LABELS[order.status] ?? order.status)
+        ? buyerOrderStatusLabel(order.status, order.fulfillment?.method)
         : undefined,
     },
     {

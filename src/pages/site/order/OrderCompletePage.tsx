@@ -11,6 +11,7 @@ import {
   orderCompletePageApi,
 } from '../../../api/site/orderCompletePage';
 import { ordersApi } from '../../../api/site/orders';
+import { buyerOrderStatusLabel } from '../../../features/order/lookup';
 import Reveal from '../../../components/ui/Reveal';
 import { useToast } from '../../../components/toast/useToast';
 
@@ -39,14 +40,6 @@ type DisplayOrder = {
   totalAmount?: number;
   shippingFee?: number;
   finalAmount?: number;
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  PENDING_DEPOSIT: '입금 대기',
-  PAID: '입금 완료',
-  CANCELED: '주문 취소',
-  REFUND_REQUESTED: '환불 요청',
-  REFUNDED: '환불 완료',
 };
 
 const EMPTY_CONTENT: OrderCompletePageContent = {};
@@ -333,7 +326,7 @@ export default function OrderCompletePage() {
   }, [errorMessage, state.orderNo, toast]);
 
   const statusLabel = displayOrder.status
-    ? (STATUS_LABELS[displayOrder.status] ?? displayOrder.status)
+    ? buyerOrderStatusLabel(displayOrder.status)
     : '-';
   const depositDeadlineText = resolveDepositDeadlineText(
     displayOrder.depositDeadline,
