@@ -53,7 +53,7 @@ export default function ConfirmModal({
   if (typeof document === 'undefined' || !open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center px-4">
+    <div className="fixed inset-0 z-[70] flex items-center justify-center px-4">
       <div
         aria-hidden="true"
         className="absolute inset-0 bg-black/40 backdrop-blur-[1px] transition-opacity"
