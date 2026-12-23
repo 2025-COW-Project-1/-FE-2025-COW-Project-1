@@ -363,6 +363,8 @@ export default function AdminOrdersPage({ projectId }: {
     setOrders((list) => list.map((item) => item.orderId === selectedOrderId
       ? { ...item, trackingInformation: trackingInformation ?? undefined }
       : item));
+    // 편집기 안의 완료 문구는 값이 갱신되면서 바로 지워지므로 토스트로 알린다.
+    toast.success(trackingInformation ? '운송장 정보를 저장했습니다.' : '운송장 정보를 삭제했습니다.');
   };
 
   const handleUploaded = () => {
