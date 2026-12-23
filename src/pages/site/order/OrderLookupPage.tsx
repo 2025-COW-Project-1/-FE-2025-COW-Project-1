@@ -10,7 +10,7 @@ import Reveal from '../../../components/ui/Reveal';
 import {
   FIND_CODE_LOCK_SECONDS,
   LOOKUP_LOCK_SECONDS,
-  ORDER_STATUS_LABELS,
+  buyerOrderStatusLabel,
   getFindCodeSendError,
   getFindVerifyError,
   getLookupError,
@@ -364,7 +364,7 @@ export default function OrderLookupPage() {
                       <span
                         className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${statusChipClass(item.status)}`}
                       >
-                        {ORDER_STATUS_LABELS[item.status] ?? item.status}
+                        {buyerOrderStatusLabel(item.status)}
                       </span>
                     )}
                   </button>

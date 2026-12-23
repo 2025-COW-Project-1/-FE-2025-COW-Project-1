@@ -177,7 +177,9 @@ async function requestResponse(
   };
 
   const hasBody = opts.body !== undefined;
-  if (hasBody) headers["Content-Type"] = "application/json";
+  // FormData는 브라우저가 boundary를 포함한 Content-Type을 직접 붙인다.
+  const isFormData = opts.body instanceof FormData;
+  if (hasBody && !isFormData) headers["Content-Type"] = "application/json";
 
   const token = getAccessToken();
   if (token) headers["Authorization"] = `Bearer ${token}`;
@@ -185,7 +187,11 @@ async function requestResponse(
   const res = await fetch(path, {
     method,
     headers,
-    body: hasBody ? JSON.stringify(opts.body) : undefined,
+    body: !hasBody
+      ? undefined
+      : isFormData
+        ? (opts.body as FormData)
+        : JSON.stringify(opts.body),
     credentials: "include",
   });
 
