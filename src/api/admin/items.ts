@@ -36,6 +36,32 @@ export type AdminItemOptionValueInput = {
   sortOrder: number;
 };
 
+/** 옵션값 수정 요청. 재고는 adjustOptionValueStock으로만 바꾼다. */
+export type AdminItemOptionValueUpdateInput = Omit<
+  AdminItemOptionValueInput,
+  'stockQty'
+>;
+
+/** 옵션값 재고 조정 요청. 증감량과 무제한 전환 중 하나만 보낸다. */
+export type AdminItemOptionValueStockAdjustRequest =
+  | { delta: number }
+  | { unlimited: boolean };
+
+export type AdminItemStockResponse = {
+  itemId: number;
+  stockQty: number;
+};
+
+export type AdminItemFundedQtyResponse = {
+  itemId: number;
+  fundedQty: number;
+};
+
+export type AdminItemOptionValueStockResponse = {
+  valueId: number;
+  stockQty: number | null;
+};
+
 export type AdminItemImage = {
   id: number | string;
   imageKey?: string | null;
@@ -65,6 +91,8 @@ export type AdminItemResponse = {
   createdAt?: string | number[] | null;
   updatedAt?: string | number[] | null;
   images?: AdminItemImage[] | null;
+  /** 주문이 있는 상품은 false. 상세 조회 응답에만 내려온다. */
+  saleTypeChangeable?: boolean;
 };
 
 export type AdminItemUpsertRequest = {
@@ -81,6 +109,12 @@ export type AdminItemUpsertRequest = {
   fundedQty?: number | null;
   stockQty?: number | null;
 };
+
+/** 물품 수정 요청. 재고·펀딩 수량은 adjustStock·adjustFundedQty로만 바꾼다. */
+export type AdminItemUpdateRequest = Omit<
+  AdminItemUpsertRequest,
+  'fundedQty' | 'stockQty'
+>;
 
 export type PresignPutRequest = {
   files: Array<{ fileName: string; contentType: string }>;
@@ -132,13 +166,29 @@ export const adminItemsApi = {
     );
   },
 
-  updateItem(itemId: string, body: AdminItemUpsertRequest) {
+  updateItem(itemId: string, body: AdminItemUpdateRequest) {
     return api<AdminItemResponse>(
       withApiBase(`/admin/items/${itemId}`),
       {
         method: 'PUT',
         body,
       },
+    );
+  },
+
+  /** 상품 재고를 증감량만큼 조정한다 (일반 판매, 필수 옵션 없는 상품). */
+  adjustStock(itemId: string, delta: number) {
+    return api<AdminItemStockResponse>(
+      withApiBase(`/admin/items/${itemId}/stock`),
+      { method: 'PATCH', body: { delta } },
+    );
+  },
+
+  /** 공동구매 펀딩 수량을 증감량만큼 조정한다. */
+  adjustFundedQty(itemId: string, delta: number) {
+    return api<AdminItemFundedQtyResponse>(
+      withApiBase(`/admin/items/${itemId}/funded-qty`),
+      { method: 'PATCH', body: { delta } },
     );
   },
 
@@ -258,13 +308,27 @@ export const adminItemsApi = {
     itemId: string,
     groupId: number,
     valueId: number,
-    body: AdminItemOptionValueInput,
+    body: AdminItemOptionValueUpdateInput,
   ) {
     return api<AdminItemOptionValue>(
       withApiBase(
         `/admin/items/${itemId}/option-groups/${groupId}/values/${valueId}`,
       ),
       { method: 'PUT', body },
+    );
+  },
+
+  adjustOptionValueStock(
+    itemId: string,
+    groupId: number,
+    valueId: number,
+    body: AdminItemOptionValueStockAdjustRequest,
+  ) {
+    return api<AdminItemOptionValueStockResponse>(
+      withApiBase(
+        `/admin/items/${itemId}/option-groups/${groupId}/values/${valueId}/stock`,
+      ),
+      { method: 'PATCH', body },
     );
   },
 
