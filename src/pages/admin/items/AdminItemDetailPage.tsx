@@ -22,7 +22,8 @@ import { useConfirm } from '../../../components/confirm/useConfirm';
 import { useToast } from '../../../components/toast/useToast';
 import { ApiError } from '../../../api/core/client';
 import { adminProjectsApi, type AdminProjectResponse, uploadToPresignedUrl } from '../../../api/admin/projects';
-import { getNormalSaleStockQty } from '../../../utils/admin/itemStock';
+import StockAdjustModal from '../../../features/adminItem/StockAdjustModal';
+import type { StockAdjustChange } from '../../../utils/admin/stockAdjust';
 import {
   adminItemsApi,
   type AdminItemOptionGroup,
@@ -36,7 +37,7 @@ import {
 } from '../../../api/admin/items';
 import { prepareImageFiles } from '../../../utils/common/image';
 
-type ValidationField = 'name' | 'description' | 'price' | 'stockQty' | 'targetQty' | 'journalFile';
+type ValidationField = 'name' | 'description' | 'price' | 'targetQty' | 'journalFile';
 type ValidationResult = { field: ValidationField; message: string };
 
 type ImageItem = {
@@ -83,9 +84,13 @@ type AdminItemUpdatePayload = {
   journalFileKey?: string | null;
   thumbnailKey?: string;
   targetQty?: number | null;
-  fundedQty?: number | null;
-  stockQty?: number | null;
 };
+
+/** 수량 조정 창이 열려 있는 대상. */
+type StockAdjustTarget =
+  | { kind: 'item' }
+  | { kind: 'funded' }
+  | { kind: 'option'; groupId: number; valueId: number };
 
 type NewOptionValueDraft = {
   name: string;
@@ -127,10 +132,6 @@ function getOptionValueInput(
   return {
     name: value.name.trim(),
     additionalPrice: Math.max(0, Math.trunc(value.additionalPrice ?? 0)),
-    stockQty:
-      value.stockQty === null || value.stockQty === undefined
-        ? null
-        : Math.max(0, Math.trunc(value.stockQty)),
     sortOrder: value.sortOrder,
   };
 }
@@ -325,11 +326,10 @@ export default function AdminItemDetailPage() {
   const [journalDownloading, setJournalDownloading] = useState(false);
   const [deletingImageIds, setDeletingImageIds] = useState<string[]>([]);
   const [priceInput, setPriceInput] = useState('');
-  const [fundedQtyInput, setFundedQtyInput] = useState('');
-  const [stockQtyInput, setStockQtyInput] = useState('');
   const [isEditingPrice, setIsEditingPrice] = useState(false);
-  const [isEditingFundedQty, setIsEditingFundedQty] = useState(false);
-  const [isEditingStockQty, setIsEditingStockQty] = useState(false);
+  const [saleTypeChangeable, setSaleTypeChangeable] = useState(true);
+  const [savedSaleType, setSavedSaleType] = useState<AdminItemSaleType | null>(null);
+  const [stockAdjustTarget, setStockAdjustTarget] = useState<StockAdjustTarget | null>(null);
   const [initialSnapshotReady, setInitialSnapshotReady] = useState(false);
   const [optionGroups, setOptionGroups] = useState<AdminItemOptionGroup[]>([]);
   const [optionGroupsLoading, setOptionGroupsLoading] = useState(false);
@@ -387,16 +387,6 @@ export default function AdminItemDetailPage() {
     setPriceInput(item.price === 0 ? '' : String(item.price));
   }, [item?.price, isEditingPrice, item]);
 
-  useEffect(() => {
-    if (!item || isEditingFundedQty) return;
-    setFundedQtyInput(item.fundedQty === 0 ? '' : String(item.fundedQty));
-  }, [item?.fundedQty, isEditingFundedQty, item]);
-
-  useEffect(() => {
-    if (!item || isEditingStockQty) return;
-    setStockQtyInput(item.stockQty === undefined ? '' : String(item.stockQty));
-  }, [item?.stockQty, isEditingStockQty, item]);
-
   const digitsOnly = useCallback((value: string) => value.replace(/[^\d]/g, ''), []);
 
   const normalizeDigits = useCallback(
@@ -423,6 +413,8 @@ export default function AdminItemDetailPage() {
         return;
       }
       setItem(mapItemToForm(detail));
+      setSavedSaleType(detail.saleType ?? 'NORMAL');
+      setSaleTypeChangeable(detail.saleTypeChangeable !== false);
       if (detail.projectId) {
         const projectDetail = await adminProjectsApi.getById(String(detail.projectId));
         setProject(projectDetail ?? null);
@@ -442,6 +434,9 @@ export default function AdminItemDetailPage() {
 
   const canManageOptions =
     item?.itemType === 'PHYSICAL' && item.saleType === 'NORMAL';
+
+  const hasRequiredOptionGroup = optionGroups.some((group) => group.required);
+  const isSaleTypeUnsaved = Boolean(item && savedSaleType && item.saleType !== savedSaleType);
 
   const loadOptionGroups = useCallback(async () => {
     if (!itemId) return;
@@ -711,6 +706,120 @@ export default function AdminItemDetailPage() {
     [confirm, item, runOptionAction],
   );
 
+  const stockAdjustView = useMemo(() => {
+    if (!item || !stockAdjustTarget) return null;
+    if (stockAdjustTarget.kind === 'item') {
+      return {
+        key: 'item',
+        title: '재고 조정',
+        targetLabel: item.name.trim() || '상품',
+        current: item.stockQty ?? 0,
+        allowUnlimited: false,
+      };
+    }
+    if (stockAdjustTarget.kind === 'funded') {
+      return {
+        key: 'funded',
+        title: '펀딩 수량 조정',
+        targetLabel: item.name.trim() || '상품',
+        current: item.fundedQty ?? 0,
+        allowUnlimited: false,
+      };
+    }
+    const group = optionGroups.find((entry) => entry.id === stockAdjustTarget.groupId);
+    const value = group?.values.find((entry) => entry.id === stockAdjustTarget.valueId);
+    if (!group || !value) return null;
+    return {
+      key: `option-${value.id}`,
+      title: '재고 조정',
+      targetLabel: `${group.name} · ${value.name}`,
+      current: value.stockQty ?? null,
+      allowUnlimited: true,
+    };
+  }, [item, optionGroups, stockAdjustTarget]);
+
+  /** 반영에 실패했을 때 창에 보이는 현재 수량을 서버 값으로 맞춘다. */
+  const refreshStockAdjustTarget = useCallback(
+    async (target: StockAdjustTarget) => {
+      if (!itemId) return;
+      if (target.kind === 'option') {
+        const groups = await adminItemsApi.getOptionGroups(itemId);
+        const latest = groups
+          .find((group) => group.id === target.groupId)
+          ?.values.find((value) => value.id === target.valueId);
+        if (latest) {
+          updateOptionValueDraft(target.groupId, target.valueId, {
+            stockQty: latest.stockQty ?? null,
+          });
+        }
+        return;
+      }
+      const detail = await adminItemsApi.getById(itemId);
+      updateItem({
+        stockQty: detail.stockQty ?? undefined,
+        fundedQty: detail.fundedQty ?? 0,
+      });
+    },
+    [itemId, updateItem, updateOptionValueDraft],
+  );
+
+  const handleStockAdjustSubmit = useCallback(
+    async (change: StockAdjustChange) => {
+      const target = stockAdjustTarget;
+      if (!item || !target) return;
+      try {
+        if (target.kind === 'option') {
+          const { groupId, valueId } = target;
+          let stockQty: number | null;
+          if (change.kind === 'unlimited') {
+            const res = await adminItemsApi.adjustOptionValueStock(item.id, groupId, valueId, {
+              unlimited: true,
+            });
+            stockQty = res.stockQty;
+          } else if (change.kind === 'limit') {
+            // 무제한 → 수량 제한은 0에서 시작하므로, 시작 수량은 이어서 더한다.
+            const limited = await adminItemsApi.adjustOptionValueStock(item.id, groupId, valueId, {
+              unlimited: false,
+            });
+            stockQty = limited.stockQty;
+            if (change.quantity > 0) {
+              const res = await adminItemsApi.adjustOptionValueStock(item.id, groupId, valueId, {
+                delta: change.quantity,
+              });
+              stockQty = res.stockQty;
+            }
+          } else {
+            const res = await adminItemsApi.adjustOptionValueStock(item.id, groupId, valueId, {
+              delta: change.delta,
+            });
+            stockQty = res.stockQty;
+          }
+          updateOptionValueDraft(groupId, valueId, { stockQty });
+        } else if (change.kind === 'delta') {
+          if (target.kind === 'item') {
+            const res = await adminItemsApi.adjustStock(item.id, change.delta);
+            updateItem({ stockQty: res.stockQty });
+          } else {
+            const res = await adminItemsApi.adjustFundedQty(item.id, change.delta);
+            updateItem({ fundedQty: res.fundedQty });
+          }
+        } else {
+          return;
+        }
+        setStockAdjustTarget(null);
+        toast.success(target.kind === 'funded' ? '펀딩 수량을 반영했어요' : '재고를 반영했어요');
+      } catch (err) {
+        // 다른 주문·조정과 겹쳤을 수 있으니 현재 수량을 다시 읽어 창에 보여준다.
+        await refreshStockAdjustTarget(target).catch(() => undefined);
+        if (err instanceof ApiError && err.status === 409) {
+          throw new Error('그 사이 수량이 바뀌었어요. 현재 수량을 확인하고 다시 입력해주세요');
+        }
+        throw err;
+      }
+    },
+    [item, refreshStockAdjustTarget, stockAdjustTarget, toast, updateItem, updateOptionValueDraft],
+  );
+
   const getValidation = useCallback((current: AdminItemForm): ValidationResult | null => {
     if (!current.name.trim()) return { field: 'name', message: '상품 명을 입력해주세요' };
     if (current.itemType === 'DIGITAL_JOURNAL') {
@@ -730,9 +839,6 @@ export default function AdminItemDetailPage() {
       return { field: 'description', message: '상세 설명을 입력해주세요' };
     if (!Number.isFinite(current.price) || current.price <= 0)
       return { field: 'price', message: '가격을 입력해주세요' };
-    if (current.saleType === 'NORMAL' && getNormalSaleStockQty(current.stockQty) === null) {
-      return { field: 'stockQty', message: '일반 판매 상품은 재고 수량을 0 이상으로 입력해주세요' };
-    }
     if (current.saleType === 'GROUPBUY' && (!current.targetQty || current.targetQty <= 0)) {
       return { field: 'targetQty', message: '목표 수량을 입력해주세요' };
     }
@@ -752,8 +858,6 @@ export default function AdminItemDetailPage() {
         journalFileKey: current.journalFileKey?.trim() ?? '',
         thumbnailKey: current.thumbnailKey?.trim() || undefined,
         targetQty: null,
-        fundedQty: 0,
-        stockQty: null,
       };
     }
 
@@ -767,11 +871,6 @@ export default function AdminItemDetailPage() {
       status: current.status,
       journalFileKey: null,
       targetQty: current.saleType === 'GROUPBUY' ? Number(current.targetQty ?? 0) || null : null,
-      fundedQty: current.saleType === 'GROUPBUY' ? Number(current.fundedQty ?? 0) : null,
-      stockQty:
-        current.saleType === 'NORMAL'
-          ? getNormalSaleStockQty(current.stockQty)
-          : null,
       thumbnailKey: current.thumbnailKey?.trim(),
     };
 
@@ -781,13 +880,9 @@ export default function AdminItemDetailPage() {
   const handleSave = useCallback(async () => {
     if (!item) return;
     const normalizedPriceStr = normalizeDigits(priceInput);
-    const normalizedFundedQtyStr = normalizeDigits(fundedQtyInput);
-    const normalizedStockQtyStr = normalizeDigits(stockQtyInput);
     const normalizedBase = {
       ...item,
       price: normalizedPriceStr === '' ? 0 : Number(normalizedPriceStr),
-      fundedQty: normalizedFundedQtyStr === '' ? 0 : Number(normalizedFundedQtyStr),
-      stockQty: normalizedStockQtyStr === '' ? undefined : Number(normalizedStockQtyStr),
     };
     const normalized =
       normalizedBase.itemType === 'DIGITAL_JOURNAL'
@@ -858,8 +953,6 @@ export default function AdminItemDetailPage() {
   }, [
     buildPayloadUpdate,
     confirm,
-    fundedQtyInput,
-    stockQtyInput,
     getValidation,
     item,
     loadItemDetail,
@@ -889,8 +982,6 @@ export default function AdminItemDetailPage() {
       saleType: value.saleType,
       status: value.status,
       targetQty: value.targetQty ?? null,
-      fundedQty: value.fundedQty ?? null,
-      stockQty: value.stockQty ?? null,
       journalFileKey: normalizeString(value.journalFileKey),
       thumbnailKey,
       thumbnailUrl,
@@ -1486,8 +1577,6 @@ export default function AdminItemDetailPage() {
                             validationError: null,
                           });
                           setPriceInput('');
-                          setFundedQtyInput('');
-                          setStockQtyInput('');
                           return;
                         }
                         updateItem({
@@ -1592,7 +1681,8 @@ export default function AdminItemDetailPage() {
                         key={option.value}
                         type="button"
                         disabled={
-                          option.value === 'GROUPBUY' && optionGroups.length > 0
+                          (option.value === 'GROUPBUY' && optionGroups.length > 0) ||
+                          (!saleTypeChangeable && option.value !== item.saleType)
                         }
                         onClick={() =>
                           updateItem({
@@ -1612,54 +1702,51 @@ export default function AdminItemDetailPage() {
                       </button>
                     ))}
                   </div>
+                  {!saleTypeChangeable && (
+                    <p className="mt-2 text-xs font-semibold text-amber-800">
+                      주문이 있는 상품은 판매 유형을 변경할 수 없어요
+                    </p>
+                  )}
                 </div>
               )}
               {!isJournalItem && item.saleType === 'NORMAL' && (
-                <div>
-                  <label className="text-sm font-bold text-slate-700">재고</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={stockQtyInput}
-                    placeholder="재고 수량을 입력해주세요"
-                    onFocus={() => setIsEditingStockQty(true)}
-                    onChange={(e) => {
-                      const next = digitsOnly(e.target.value);
-                      setStockQtyInput(next);
-                      updateItem({ stockQty: next === '' ? undefined : Number(next) });
-                    }}
-                    onBlur={() => {
-                      setIsEditingStockQty(false);
-                      const normalized = normalizeDigits(stockQtyInput);
-                      setStockQtyInput(normalized);
-                      updateItem({ stockQty: normalized === '' ? undefined : Number(normalized) });
-                    }}
-                    className={`${INPUT_CLASS} mt-2`}
-                  />
+                <div className="md:col-span-2">
+                  <p className="text-sm font-bold text-slate-700">재고</p>
+                  <div className="mt-2 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-slate-200 bg-slate-50 py-2 pl-4 pr-2.5">
+                    <span className="text-sm text-slate-500">현재 재고</span>
+                    <span className="text-base font-bold text-slate-900">{hasRequiredOptionGroup ? '옵션별 재고로 판매' : `${item.stockQty ?? 0}개`}</span>
+                    <button
+                      type="button"
+                      onClick={() => setStockAdjustTarget({ kind: 'item' })}
+                      disabled={isSaleTypeUnsaved || hasRequiredOptionGroup}
+                      className="ml-auto h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      재고 조정
+                    </button>
+                  </div>
+                  {isSaleTypeUnsaved && (
+                    <p className="mt-2 text-xs text-slate-500">판매 유형을 저장한 뒤 조정할 수 있어요</p>
+                  )}
                 </div>
               )}
               {!isJournalItem && item.saleType === 'GROUPBUY' && (
-                <div>
-                  <label className="text-sm font-bold text-slate-700">펀딩 수량</label>
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    value={fundedQtyInput}
-                    placeholder="펀딩 수량을 입력해주세요"
-                    onFocus={() => setIsEditingFundedQty(true)}
-                    onChange={(e) => {
-                      const next = digitsOnly(e.target.value);
-                      setFundedQtyInput(next);
-                      updateItem({ fundedQty: next === '' ? 0 : Number(next) });
-                    }}
-                    onBlur={() => {
-                      setIsEditingFundedQty(false);
-                      const normalized = normalizeDigits(fundedQtyInput);
-                      setFundedQtyInput(normalized);
-                      updateItem({ fundedQty: normalized === '' ? 0 : Number(normalized) });
-                    }}
-                    className={`${INPUT_CLASS} mt-2`}
-                  />
+                <div className="md:col-span-2">
+                  <p className="text-sm font-bold text-slate-700">펀딩 수량</p>
+                  <div className="mt-2 flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-slate-200 bg-slate-50 py-2 pl-4 pr-2.5">
+                    <span className="text-sm text-slate-500">현재 달성</span>
+                    <span className="text-base font-bold text-slate-900">{item.fundedQty ?? 0}개</span>
+                    <button
+                      type="button"
+                      onClick={() => setStockAdjustTarget({ kind: 'funded' })}
+                      disabled={isSaleTypeUnsaved}
+                      className="ml-auto h-9 rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      수량 조정
+                    </button>
+                  </div>
+                  {isSaleTypeUnsaved && (
+                    <p className="mt-2 text-xs text-slate-500">판매 유형을 저장한 뒤 조정할 수 있어요</p>
+                  )}
                 </div>
               )}
               {item.saleType === 'GROUPBUY' && !isJournalItem && (
@@ -1794,7 +1881,7 @@ export default function AdminItemDetailPage() {
                                 <tr>
                                   <th className="px-3 py-2.5">옵션값</th>
                                   <th className="px-3 py-2.5">추가 금액</th>
-                                  <th className="px-3 py-2.5">옵션 재고</th>
+                                  <th className="w-44 px-3 py-2.5">옵션 재고</th>
                                   <th className="w-32 px-3 py-2.5 text-right">관리</th>
                                 </tr>
                               </thead>
@@ -1830,24 +1917,31 @@ export default function AdminItemDetailPage() {
                                       />
                                     </td>
                                     <td className="px-3 py-2">
-                                      <input
-                                        type="number"
-                                        min="0"
-                                        value={value.stockQty ?? ''}
-                                        onChange={(event) =>
-                                          updateOptionValueDraft(group.id, value.id, {
-                                            stockQty:
-                                              event.target.value === ''
-                                                ? null
-                                                : Math.max(
-                                                    0,
-                                                    Number(event.target.value) || 0,
-                                                  ),
-                                          })
-                                        }
-                                        placeholder="무제한"
-                                        className="h-9 w-28 rounded-lg border border-slate-200 px-2.5 text-sm outline-none focus:border-primary/60"
-                                      />
+                                      <div className="flex items-center justify-between gap-2">
+                                        {value.stockQty === null || value.stockQty === undefined ? (
+                                          <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-600">
+                                            무제한
+                                          </span>
+                                        ) : (
+                                          <span className="text-sm font-bold text-slate-900">
+                                            {value.stockQty}개
+                                          </span>
+                                        )}
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setStockAdjustTarget({
+                                              kind: 'option',
+                                              groupId: group.id,
+                                              valueId: value.id,
+                                            })
+                                          }
+                                          disabled={groupBusy}
+                                          className="shrink-0 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                        >
+                                          재고 조정
+                                        </button>
+                                      </div>
                                     </td>
                                     <td className="px-3 py-2">
                                       <div className="flex justify-end gap-1.5">
@@ -2235,6 +2329,18 @@ export default function AdminItemDetailPage() {
           </div>
         )}
       </Reveal>
+
+      {stockAdjustView && (
+        <StockAdjustModal
+          key={stockAdjustView.key}
+          title={stockAdjustView.title}
+          targetLabel={stockAdjustView.targetLabel}
+          current={stockAdjustView.current}
+          allowUnlimited={stockAdjustView.allowUnlimited}
+          onClose={() => setStockAdjustTarget(null)}
+          onSubmit={handleStockAdjustSubmit}
+        />
+      )}
     </div>
   );
 }
